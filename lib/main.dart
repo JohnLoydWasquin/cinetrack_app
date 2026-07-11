@@ -20,6 +20,8 @@ import 'package:provider/provider.dart';
 
 import 'package:cinetrack/app.dart';
 import 'package:cinetrack/presentation/providers/theme_provider.dart';
+import 'package:cinetrack/presentation/providers/auth_provider.dart';
+import 'package:cinetrack/presentation/providers/movie_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,9 +34,9 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => MovieProvider()),
         // Added in later steps:
-        // ChangeNotifierProvider(create: (_) => AuthProvider()),
-        // ChangeNotifierProvider(create: (_) => MovieProvider()),
         // ChangeNotifierProvider(create: (_) => SearchProvider()),
         // ChangeNotifierProvider(create: (_) => WatchlistProvider()),
         // ChangeNotifierProvider(create: (_) => FavoritesProvider()),

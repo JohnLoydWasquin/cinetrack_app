@@ -20,6 +20,9 @@ dependencies:
   # Local storage
   shared_preferences: ^2.2.3
 
+  # Password hashing for local (mock) auth
+  crypto: ^3.0.3
+
   # Environment variables
   flutter_dotenv: ^5.1.0
 

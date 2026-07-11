@@ -11,16 +11,13 @@ import 'package:flutter/material.dart';
 
 import 'package:cinetrack/core/routes/app_routes.dart';
 
+import 'package:cinetrack/presentation/screens/main_navigation_shell.dart';
 import 'package:cinetrack/presentation/screens/splash/splash_screen.dart';
 import 'package:cinetrack/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:cinetrack/presentation/screens/auth/login_screen.dart';
 import 'package:cinetrack/presentation/screens/auth/register_screen.dart';
-import 'package:cinetrack/presentation/screens/home/home_screen.dart';
 import 'package:cinetrack/presentation/screens/search/search_screen.dart';
 import 'package:cinetrack/presentation/screens/details/movie_details_screen.dart';
-import 'package:cinetrack/presentation/screens/watchlist/watchlist_screen.dart';
-import 'package:cinetrack/presentation/screens/favorites/favorites_screen.dart';
-import 'package:cinetrack/presentation/screens/profile/profile_screen.dart';
 import 'package:cinetrack/presentation/screens/settings/settings_screen.dart';
 import 'package:cinetrack/presentation/screens/settings/about_screen.dart';
 import 'package:cinetrack/presentation/screens/settings/privacy_policy_screen.dart';
@@ -43,24 +40,17 @@ class AppRouter {
         return _slide(const RegisterScreen());
 
       case AppRoutes.home:
-        return _fade(const HomeScreen());
+        return _fade(const MainNavigationShell());
 
       case AppRoutes.search:
+        // Pushed as a standalone screen (e.g. from Home's search icon),
+        // separate from the Search tab inside MainNavigationShell.
         return _slide(const SearchScreen());
 
       case AppRoutes.movieDetails:
         // Expects an `int` movieId passed as arguments.
         // Example: Navigator.pushNamed(context, AppRoutes.movieDetails, arguments: movie.id);
         return _slide(const MovieDetailsScreen());
-
-      case AppRoutes.watchlist:
-        return _fade(const WatchlistScreen());
-
-      case AppRoutes.favorites:
-        return _fade(const FavoritesScreen());
-
-      case AppRoutes.profile:
-        return _fade(const ProfileScreen());
 
       case AppRoutes.settings:
         return _slide(const SettingsScreen());
