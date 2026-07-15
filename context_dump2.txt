@@ -1,0 +1,505 @@
+===== lib\core\utils\image_helper.dart =====
+// lib/core/utils/image_helper.dart
+//
+// PURPOSE
+// -------
+// Small convenience layer over ApiConstants' URL builders so widgets
+// don't need to think about TMDB image sizing at every call site, and so
+// there's one place to change the "no image available" fallback asset.
+
+import 'package:cinetrack/core/constants/api_constants.dart';
+
+class ImageHelper {
+  ImageHelper._();
+
+  // Swap these for real bundled assets under assets/images/ once added.
+  static const String noPosterAsset = 'assets/images/no_poster.png';
+  static const String noBackdropAsset = 'assets/images/no_backdrop.png';
+  static const String noAvatarAsset = 'assets/images/no_avatar.png';
+
+  static String poster(String? path, {bool highRes = false}) {
+    return ApiConstants.posterUrl(
+      path,
+      size: highRes
+          ? ApiConstants.posterSizeLarge
+          : ApiConstants.posterSizeMedium,
+    );
+  }
+
+  static String backdrop(String? path) => ApiConstants.backdropUrl(path);
+
+  static String profile(String? path) => ApiConstants.profileUrl(path);
+
+  static bool hasImage(String? path) => path != null && path.isNotEmpty;
+}
+
+
+===== lib\presentation\widgets\poster_widget.dart =====
+// lib/presentation/widgets/poster_widget.dart
+//
+// PURPOSE
+// -------
+// The single widget responsible for rendering a movie poster image:
+// cached network loading, shimmer while loading, a graceful fallback
+// icon if there's no poster_path or the image fails, and an optional
+// Hero tag so navigating into MovieDetailsScreen animates the poster
+// growing from the card into the details header.
+
+import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:shimmer/shimmer.dart';
+
+import 'package:cinetrack/core/theme/app_theme.dart';
+import 'package:cinetrack/core/utils/image_helper.dart';
+
+class PosterWidget extends StatelessWidget {
+  final String? posterPath;
+  final double width;
+  final double height;
+  final String? heroTag;
+  final double borderRadius;
+
+  const PosterWidget({
+    super.key,
+    required this.posterPath,
+    this.width = 130,
+    this.height = 190,
+    this.heroTag,
+    this.borderRadius = AppTheme.cardRadius,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget image;
+
+    if (!ImageHelper.hasImage(posterPath)) {
+      image = _fallback(context);
+    } else {
+      image = CachedNetworkImage(
+        imageUrl: ImageHelper.poster(posterPath),
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        placeholder: (context, url) => Shimmer.fromColors(
+          baseColor: Colors.grey.shade300,
+          highlightColor: Colors.grey.shade100,
+          child: Container(color: Colors.white, width: width, height: height),
+        ),
+        errorWidget: (context, url, error) => _fallback(context),
+      );
+    }
+
+    final clipped = ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: image,
+    );
+
+    return heroTag != null ? Hero(tag: heroTag!, child: clipped) : clipped;
+  }
+
+  Widget _fallback(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
+      child: Icon(
+        Icons.movie_creation_outlined,
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+        size: width * 0.35,
+      ),
+    );
+  }
+}
+
+
+===== lib\core\constants\api_constants.dart =====
+// lib/core/constants/api_constants.dart
+//
+// PURPOSE
+// -------
+// Single source of truth for every TMDB endpoint and API-related constant.
+// The actual API key and base URLs are pulled from the .env file at runtime
+// via flutter_dotenv — nothing sensitive is ever hardcoded here.
+//
+// USAGE
+// -----
+// Make sure main.dart calls `await dotenv.load(fileName: ".env");`
+// BEFORE runApp(), otherwise these getters will throw.
+
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
+class ApiConstants {
+  ApiConstants._(); // prevent instantiation — this is a static-only class
+
+  // ---------------------------------------------------------------------
+  // Environment-driven values
+  // ---------------------------------------------------------------------
+  static String get apiKey => dotenv.env['TMDB_API_KEY'] ?? '';
+  static String get baseUrl =>
+      dotenv.env['TMDB_BASE_URL'] ?? 'https://api.themoviedb.org/3';
+  static String get imageBaseUrl =>
+      dotenv.env['TMDB_IMAGE_BASE_URL'] ?? 'https://image.tmdb.org/t/p';
+
+  // ---------------------------------------------------------------------
+  // Image sizes (TMDB serves multiple resolutions per image)
+  // ---------------------------------------------------------------------
+  static const String posterSizeSmall = 'w185';
+  static const String posterSizeMedium = 'w342';
+  static const String posterSizeLarge = 'w500';
+  static const String backdropSize = 'w1280';
+  static const String profileSize = 'w185';
+  static const String originalSize = 'original';
+
+  // ---------------------------------------------------------------------
+  // Endpoints — movies
+  // ---------------------------------------------------------------------
+  static const String trendingMovies = '/trending/movie/week';
+  static const String popularMovies = '/movie/popular';
+  static const String upcomingMovies = '/movie/upcoming';
+  static const String topRatedMovies = '/movie/top_rated';
+  static const String nowPlayingMovies = '/movie/now_playing';
+
+  /// Movie details — append the movie id: movieDetails(id)
+  static String movieDetails(int movieId) => '/movie/$movieId';
+
+  /// Credits (cast & crew) for a given movie id
+  static String movieCredits(int movieId) => '/movie/$movieId/credits';
+
+  /// Similar movies for a given movie id
+  static String similarMovies(int movieId) => '/movie/$movieId/similar';
+
+  /// Videos (trailers) for a given movie id
+  static String movieVideos(int movieId) => '/movie/$movieId/videos';
+
+  /// Genre list
+  static const String genreList = '/genre/movie/list';
+
+  // ---------------------------------------------------------------------
+  // Endpoints — search
+  // ---------------------------------------------------------------------
+  static const String searchMovies = '/search/movie';
+
+  // ---------------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------------
+
+  /// Builds a full poster image URL from a TMDB poster_path.
+  static String posterUrl(String? path, {String size = posterSizeMedium}) {
+    if (path == null || path.isEmpty) return '';
+    return '$imageBaseUrl/$size$path';
+  }
+
+  /// Builds a full backdrop image URL from a TMDB backdrop_path.
+  static String backdropUrl(String? path, {String size = backdropSize}) {
+    if (path == null || path.isEmpty) return '';
+    return '$imageBaseUrl/$size$path';
+  }
+
+  /// Builds a full profile (cast headshot) image URL.
+  static String profileUrl(String? path, {String size = profileSize}) {
+    if (path == null || path.isEmpty) return '';
+    return '$imageBaseUrl/$size$path';
+  }
+}
+
+
+===== lib\core\widgets\loading_widget.dart =====
+// lib/core/widgets/loading_widget.dart
+//
+// PURPOSE
+// -------
+// Standard loading indicator used while a provider is fetching data.
+// Tries to play a Lottie animation from assets/animations/loading.json;
+// if that asset hasn't been added to the project yet (or fails to load
+// for any reason), it falls back to a plain CircularProgressIndicator
+// instead of crashing — so this widget is safe to use immediately, even
+// before a designer/animation file is dropped in.
+
+import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
+
+class LoadingWidget extends StatelessWidget {
+  final String? message;
+  final double size;
+
+  const LoadingWidget({
+    super.key,
+    this.message,
+    this.size = 120,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: size,
+            height: size,
+            child: Lottie.asset(
+              'assets/animations/loading.json',
+              errorBuilder: (context, error, stackTrace) {
+                return Center(
+                  child: CircularProgressIndicator(
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                );
+              },
+            ),
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              message!,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+
+===== lib\core\widgets\app_error_widget.dart =====
+// lib/core/widgets/app_error_widget.dart
+//
+// PURPOSE
+// -------
+// Generic error state shown when a fetch fails (no internet, API error,
+// timeout, etc — see core/utils/app_exceptions.dart). Named AppErrorWidget
+// (not ErrorWidget) to avoid clashing with Flutter's own built-in
+// ErrorWidget class.
+
+import 'package:flutter/material.dart';
+import 'package:cinetrack/core/widgets/primary_button.dart';
+
+class AppErrorWidget extends StatelessWidget {
+  final String message;
+  final VoidCallback? onRetry;
+  final IconData icon;
+
+  const AppErrorWidget({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.icon = Icons.wifi_off_rounded,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 56, color: Theme.of(context).colorScheme.error),
+            const SizedBox(height: 16),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            if (onRetry != null) ...[
+              const SizedBox(height: 20),
+              PrimaryButton(
+                label: 'Retry',
+                icon: Icons.refresh_rounded,
+                onPressed: onRetry,
+                fullWidth: false,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+===== lib\core\utils\app_exceptions.dart =====
+// lib/core/utils/app_exceptions.dart
+//
+// PURPOSE
+// -------
+// Custom exception hierarchy so providers/UI can catch specific,
+// meaningful error types instead of generic Exception/Error, and show
+// the right widget (NoInternetWidget vs ErrorWidget vs EmptyStateWidget).
+
+class AppException implements Exception {
+  final String message;
+  const AppException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+/// No internet connection at all (checked via connectivity_plus
+/// before the request is even attempted).
+class NoInternetException extends AppException {
+  const NoInternetException([
+    super.message = 'No internet connection. Please check your network and try again.',
+  ]);
+}
+
+/// The request reached the server but got back a non-2xx status code.
+class ApiException extends AppException {
+  final int? statusCode;
+  const ApiException(super.message, {this.statusCode});
+}
+
+/// The request timed out.
+class TimeoutException extends AppException {
+  const TimeoutException([
+    super.message = 'The request timed out. Please try again.',
+  ]);
+}
+
+/// The response body couldn't be parsed into the expected shape.
+class ParsingException extends AppException {
+  const ParsingException([
+    super.message = 'Something went wrong while reading the response.',
+  ]);
+}
+
+
+===== lib\core\utils\load_status.dart =====
+// lib/core/utils/load_status.dart
+//
+// PURPOSE
+// -------
+// Shared loading-state enum used by every provider (MovieProvider,
+// WatchlistProvider, FavoritesProvider, ...). Previously each provider
+// declared its own identical `enum LoadStatus`, which compiles fine in
+// isolation but breaks the moment any single file imports two of those
+// providers together (an "ambiguous import" error) — as movie_rail.dart
+// now does. One shared definition avoids that entirely.
+
+enum LoadStatus { initial, loading, loaded, error }
+
+
+===== lib\domain\entities\production_company_entity.dart =====
+// lib/domain/entities/production_company_entity.dart
+//
+// PURPOSE
+// -------
+// Pure business object representing a movie's production company.
+
+class ProductionCompanyEntity {
+  final int id;
+  final String name;
+  final String? logoPath;
+  final String? originCountry;
+
+  const ProductionCompanyEntity({
+    required this.id,
+    required this.name,
+    this.logoPath,
+    this.originCountry,
+  });
+}
+
+
+===== lib\presentation\widgets\movie_rail.dart =====
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'package:cinetrack/core/widgets/shimmer_card.dart';
+import 'package:cinetrack/core/widgets/app_error_widget.dart';
+import 'package:cinetrack/domain/entities/movie_entity.dart';
+import 'package:cinetrack/core/utils/load_status.dart';
+import 'package:cinetrack/presentation/providers/favorites_provider.dart';
+import 'package:cinetrack/presentation/widgets/movie_card.dart';
+
+class MovieRail extends StatelessWidget {
+  final String title;
+  final List<MovieEntity> movies;
+  final LoadStatus status;
+  final String? errorMessage;
+  final VoidCallback onRetry;
+
+  const MovieRail({
+    super.key,
+    required this.title,
+    required this.movies,
+    required this.status,
+    required this.onRetry,
+    this.errorMessage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 240,
+          child: _buildContent(context),
+        ),
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
+    switch (status) {
+      case LoadStatus.initial:
+      case LoadStatus.loading:
+        return ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: 4,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, __) => const ShimmerCard(),
+        );
+
+      case LoadStatus.error:
+        return AppErrorWidget(
+          message: errorMessage ?? 'Failed to load $title.',
+          onRetry: onRetry,
+        );
+
+      case LoadStatus.loaded:
+        if (movies.isEmpty) {
+          return Center(
+            child: Text(
+              'Nothing here right now.',
+              style: TextStyle(color: Theme.of(context).hintColor),
+            ),
+          );
+        }
+        return ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: movies.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (context, index) {
+            final movie = movies[index];
+            return Consumer<FavoritesProvider>(
+              builder: (context, favoritesProvider, _) {
+                return MovieCard(
+                  movie: movie,
+                  isFavorite: favoritesProvider.isFavorite(movie.id),
+                  onFavoriteToggle: (m) => favoritesProvider.toggle(m),
+                );
+              },
+            );
+          },
+        );
+    }
+  }
+}
+
+

@@ -1,18 +1,40 @@
-// lib/presentation/screens/favorites/favorites_screen.dart
-//
-// PURPOSE
-// -------
-// Placeholder for the "Favorites" screen. Wired into AppRouter now so
-// navigation works end-to-end; real UI/logic lands in a later build step.
-
 import 'package:flutter/material.dart';
-import 'package:cinetrack/core/widgets/placeholder_screen.dart';
+import 'package:provider/provider.dart';
 
-class FavoritesScreen extends StatelessWidget {
+import 'package:cinetrack/presentation/providers/favorites_provider.dart';
+import 'package:cinetrack/presentation/widgets/movie_collection_view.dart';
+
+class FavoritesScreen extends StatefulWidget {
   const FavoritesScreen({super.key});
 
   @override
+  State<FavoritesScreen> createState() => _FavoritesScreenState();
+}
+
+class _FavoritesScreenState extends State<FavoritesScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => context.read<FavoritesProvider>().loadFavorites(),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const PlaceholderScreen(title: 'Favorites', icon: Icons.favorite_rounded);
+    final favorites = context.watch<FavoritesProvider>();
+    return MovieCollectionView(
+      title: 'Favorites',
+      emptyIcon: Icons.favorite_border_rounded,
+      emptyTitle: 'No favorites yet',
+      emptySubtitle: 'Tap the heart on a movie to build your favorites list.',
+      removeIcon: Icons.favorite_rounded,
+      removeTooltip: 'Remove from favorites',
+      movies: favorites.movies,
+      status: favorites.status,
+      errorMessage: favorites.errorMessage,
+      onRefresh: favorites.loadFavorites,
+      onRemove: favorites.toggle,
+    );
   }
 }

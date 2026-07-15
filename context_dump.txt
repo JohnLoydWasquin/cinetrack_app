@@ -1,0 +1,1411 @@
+===== lib\data\models\movie_model.dart =====
+// lib/data/models/movie_model.dart
+//
+// PURPOSE
+// -------
+// Data Transfer Object for a TMDB movie. A single fromJson works for both:
+//   - list endpoints (trending/popular/upcoming/top_rated/search) — these
+//     only send genre_ids (a list of ints)
+//   - the /movie/{id} details endpoint — this sends runtime, full genre
+//     objects, and production_companies instead
+//
+// "director" isn't part of either payload — it comes from the separate
+// /movie/{id}/credits endpoint, so MovieService merges it in afterwards
+// via copyWith() once both calls resolve.
+
+import 'package:cinetrack/domain/entities/movie_entity.dart';
+import 'package:cinetrack/domain/entities/genre_entity.dart';
+import 'package:cinetrack/domain/entities/production_company_entity.dart';
+import 'package:cinetrack/data/models/genre_model.dart';
+import 'package:cinetrack/data/models/production_company_model.dart';
+
+class MovieModel extends MovieEntity {
+  const MovieModel({
+    required super.id,
+    required super.title,
+    required super.overview,
+    required super.releaseDate,
+    required super.voteAverage,
+    required super.voteCount,
+    required super.popularity,
+    super.posterPath,
+    super.backdropPath,
+    super.genreIds,
+    super.runtime,
+    super.genres,
+    super.productionCompanies,
+    super.director,
+  });
+
+  factory MovieModel.fromJson(Map<String, dynamic> json) {
+    return MovieModel(
+      id: json['id'] as int? ?? 0,
+      title: (json['title'] ?? json['original_title']) as String? ??
+          'Untitled',
+      overview: json['overview'] as String? ?? '',
+      posterPath: json['poster_path'] as String?,
+      backdropPath: json['backdrop_path'] as String?,
+      releaseDate: json['release_date'] as String? ?? '',
+      voteAverage: (json['vote_average'] as num?)?.toDouble() ?? 0.0,
+      voteCount: json['vote_count'] as int? ?? 0,
+      popularity: (json['popularity'] as num?)?.toDouble() ?? 0.0,
+      genreIds: json['genre_ids'] != null
+          ? List<int>.from(json['genre_ids'] as List)
+          : const [],
+      runtime: json['runtime'] as int?,
+      genres: json['genres'] != null
+          ? (json['genres'] as List)
+              .map((g) => GenreModel.fromJson(g as Map<String, dynamic>))
+              .toList()
+          : null,
+      productionCompanies: json['production_companies'] != null
+          ? (json['production_companies'] as List)
+              .map((c) =>
+                  ProductionCompanyModel.fromJson(c as Map<String, dynamic>))
+              .toList()
+          : null,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'overview': overview,
+        'poster_path': posterPath,
+        'backdrop_path': backdropPath,
+        'release_date': releaseDate,
+        'vote_average': voteAverage,
+        'vote_count': voteCount,
+        'popularity': popularity,
+        'genre_ids': genreIds,
+        'runtime': runtime,
+        'genres': genres
+            ?.map((g) => GenreModel(id: g.id, name: g.name).toJson())
+            .toList(),
+      };
+
+  /// Returns a copy of this movie with `director` (and optionally other
+  /// fields) filled in — used to merge in data from a second API call.
+  MovieModel copyWith({
+    String? director,
+    List<GenreEntity>? genres,
+    List<ProductionCompanyEntity>? productionCompanies,
+    int? runtime,
+  }) {
+    return MovieModel(
+      id: id,
+      title: title,
+      overview: overview,
+      releaseDate: releaseDate,
+      voteAverage: voteAverage,
+      voteCount: voteCount,
+      popularity: popularity,
+      posterPath: posterPath,
+      backdropPath: backdropPath,
+      genreIds: genreIds,
+      runtime: runtime ?? this.runtime,
+      genres: genres ?? this.genres,
+      productionCompanies: productionCompanies ?? this.productionCompanies,
+      director: director ?? this.director,
+    );
+  }
+}
+
+
+===== lib\domain\entities\movie_entity.dart =====
+// lib/domain/entities/movie_entity.dart
+//
+// PURPOSE
+// -------
+// Pure business object for a Movie. Used everywhere in the domain and
+// presentation layers — screens/widgets/providers should depend on THIS,
+// never directly on MovieModel or raw JSON.
+//
+// Note: some fields (runtime, genres, productionCompanies, director) are
+// only populated when the movie came from the "movie details" endpoint —
+// they'll be null for movies from list endpoints (trending/popular/etc).
+
+import 'package:cinetrack/domain/entities/genre_entity.dart';
+import 'package:cinetrack/domain/entities/production_company_entity.dart';
+
+class MovieEntity {
+  final int id;
+  final String title;
+  final String overview;
+  final String? posterPath;
+  final String? backdropPath;
+  final String releaseDate;
+  final double voteAverage;
+  final int voteCount;
+  final double popularity;
+  final List<int> genreIds;
+
+  // Detail-only fields (null unless fetched from /movie/{id})
+  final int? runtime;
+  final List<GenreEntity>? genres;
+  final List<ProductionCompanyEntity>? productionCompanies;
+  final String? director;
+
+  const MovieEntity({
+    required this.id,
+    required this.title,
+    required this.overview,
+    required this.releaseDate,
+    required this.voteAverage,
+    required this.voteCount,
+    required this.popularity,
+    this.posterPath,
+    this.backdropPath,
+    this.genreIds = const [],
+    this.runtime,
+    this.genres,
+    this.productionCompanies,
+    this.director,
+  });
+
+  /// Convenience getter — release year only, e.g. "2024".
+  String get releaseYear =>
+      releaseDate.isNotEmpty && releaseDate.length >= 4
+          ? releaseDate.substring(0, 4)
+          : 'N/A';
+
+  /// Convenience getter — "2h 18m" style runtime string.
+  String get formattedRuntime {
+    if (runtime == null || runtime == 0) return 'N/A';
+    final hours = runtime! ~/ 60;
+    final minutes = runtime! % 60;
+    return '${hours}h ${minutes}m';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || (other is MovieEntity && other.id == id);
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+
+===== lib\domain\entities\cast_entity.dart =====
+// lib/domain/entities/cast_entity.dart
+//
+// PURPOSE
+// -------
+// Pure business object representing one cast member of a movie.
+
+class CastEntity {
+  final int id;
+  final String name;
+  final String character;
+  final String? profilePath;
+  final int order;
+
+  const CastEntity({
+    required this.id,
+    required this.name,
+    required this.character,
+    required this.order,
+    this.profilePath,
+  });
+}
+
+
+===== lib\domain\entities\genre_entity.dart =====
+// lib/domain/entities/genre_entity.dart
+//
+// PURPOSE
+// -------
+// Pure business object representing a movie genre (e.g. "Action").
+// Domain entities never know about JSON, HTTP, or TMDB — that's the
+// data layer's job (see data/models/genre_model.dart).
+
+class GenreEntity {
+  final int id;
+  final String name;
+
+  const GenreEntity({
+    required this.id,
+    required this.name,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || (other is GenreEntity && other.id == id);
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+
+===== lib\domain\repositories\movie_repository.dart =====
+// lib/domain/repositories/movie_repository.dart
+//
+// PURPOSE
+// -------
+// Domain-layer contract for anything movie-related. Providers depend on
+// THIS abstract class, never on MovieService or MovieRepositoryImpl
+// directly — that's what makes it possible to swap the data source (or
+// mock it in tests) without touching a single provider or screen.
+
+import 'package:cinetrack/domain/entities/movie_entity.dart';
+import 'package:cinetrack/domain/entities/cast_entity.dart';
+
+abstract class MovieRepository {
+  Future<List<MovieEntity>> getTrendingMovies({int page});
+  Future<List<MovieEntity>> getPopularMovies({int page});
+  Future<List<MovieEntity>> getUpcomingMovies({int page});
+  Future<List<MovieEntity>> getTopRatedMovies({int page});
+  Future<List<MovieEntity>> getSimilarMovies(int movieId, {int page});
+  Future<MovieEntity> getMovieDetails(int movieId);
+  Future<List<CastEntity>> getMovieCast(int movieId);
+  Future<String?> getTrailerKey(int movieId);
+}
+
+
+===== lib\data\repositories\movie_repository_impl.dart =====
+// lib/data/repositories/movie_repository_impl.dart
+//
+// PURPOSE
+// -------
+// Concrete implementation of MovieRepository, backed by MovieService.
+// MovieModel already extends MovieEntity (same for CastModel/CastEntity),
+// so no extra mapping step is needed — the models ARE entities, just
+// with JSON parsing bolted on. This class exists so the domain/
+// presentation layers depend on an interface, not on MovieService/TMDB
+// directly.
+
+import 'package:cinetrack/domain/entities/movie_entity.dart';
+import 'package:cinetrack/domain/entities/cast_entity.dart';
+import 'package:cinetrack/domain/repositories/movie_repository.dart';
+import 'package:cinetrack/data/services/movie_service.dart';
+
+class MovieRepositoryImpl implements MovieRepository {
+  final MovieService _movieService;
+
+  MovieRepositoryImpl({MovieService? movieService})
+      : _movieService = movieService ?? MovieService();
+
+  @override
+  Future<List<MovieEntity>> getTrendingMovies({int page = 1}) =>
+      _movieService.getTrendingMovies(page: page);
+
+  @override
+  Future<List<MovieEntity>> getPopularMovies({int page = 1}) =>
+      _movieService.getPopularMovies(page: page);
+
+  @override
+  Future<List<MovieEntity>> getUpcomingMovies({int page = 1}) =>
+      _movieService.getUpcomingMovies(page: page);
+
+  @override
+  Future<List<MovieEntity>> getTopRatedMovies({int page = 1}) =>
+      _movieService.getTopRatedMovies(page: page);
+
+  @override
+  Future<List<MovieEntity>> getSimilarMovies(int movieId, {int page = 1}) =>
+      _movieService.getSimilarMovies(movieId, page: page);
+
+  @override
+  Future<MovieEntity> getMovieDetails(int movieId) =>
+      _movieService.getMovieDetails(movieId);
+
+  @override
+  Future<List<CastEntity>> getMovieCast(int movieId) =>
+      _movieService.getMovieCast(movieId);
+
+  @override
+  Future<String?> getTrailerKey(int movieId) =>
+      _movieService.getTrailerKey(movieId);
+}
+
+
+===== lib\data\services\movie_service.dart =====
+// lib/data/services/movie_service.dart
+//
+// PURPOSE
+// -------
+// Everything movie-related that isn't search: the four home-screen rails,
+// full movie details (with director + genres + runtime), cast, similar
+// movies, and trailer key lookup. Returns MovieModel/CastModel lists —
+// repositories in the domain layer will convert these to plain entities
+// for the rest of the app to consume.
+
+import 'package:cinetrack/core/constants/api_constants.dart';
+import 'package:cinetrack/data/datasource/tmdb_api_client.dart';
+import 'package:cinetrack/data/models/movie_model.dart';
+import 'package:cinetrack/data/models/cast_model.dart';
+
+class MovieService {
+  final TmdbApiClient _client;
+
+  MovieService({TmdbApiClient? client}) : _client = client ?? TmdbApiClient();
+
+  Future<List<MovieModel>> _fetchList(String endpoint, {int page = 1}) async {
+    final json = await _client.get(endpoint, queryParams: {
+      'page': '$page',
+    });
+    final results = (json['results'] as List? ?? [])
+        .map((m) => MovieModel.fromJson(m as Map<String, dynamic>))
+        .toList();
+    return results;
+  }
+
+  Future<List<MovieModel>> getTrendingMovies({int page = 1}) =>
+      _fetchList(ApiConstants.trendingMovies, page: page);
+
+  Future<List<MovieModel>> getPopularMovies({int page = 1}) =>
+      _fetchList(ApiConstants.popularMovies, page: page);
+
+  Future<List<MovieModel>> getUpcomingMovies({int page = 1}) =>
+      _fetchList(ApiConstants.upcomingMovies, page: page);
+
+  Future<List<MovieModel>> getTopRatedMovies({int page = 1}) =>
+      _fetchList(ApiConstants.topRatedMovies, page: page);
+
+  Future<List<MovieModel>> getSimilarMovies(int movieId, {int page = 1}) =>
+      _fetchList(ApiConstants.similarMovies(movieId), page: page);
+
+  /// Fetches full movie details, then merges in the director's name from
+  /// the separate /credits endpoint. Two API calls, one MovieModel out.
+  Future<MovieModel> getMovieDetails(int movieId) async {
+    final detailsJson = await _client.get(ApiConstants.movieDetails(movieId));
+    var movie = MovieModel.fromJson(detailsJson);
+
+    try {
+      final creditsJson =
+          await _client.get(ApiConstants.movieCredits(movieId));
+      final crew = (creditsJson['crew'] as List? ?? []);
+      final directorJson = crew.firstWhere(
+        (c) => c['job'] == 'Director',
+        orElse: () => null,
+      );
+      if (directorJson != null) {
+        movie = movie.copyWith(director: directorJson['name'] as String?);
+      }
+    } catch (_) {
+      // Credits failing shouldn't block showing the rest of the details.
+    }
+
+    return movie;
+  }
+
+  Future<List<CastModel>> getMovieCast(int movieId) async {
+    final json = await _client.get(ApiConstants.movieCredits(movieId));
+    final cast = (json['cast'] as List? ?? [])
+        .map((c) => CastModel.fromJson(c as Map<String, dynamic>))
+        .toList();
+    cast.sort((a, b) => a.order.compareTo(b.order));
+    return cast;
+  }
+
+  /// Returns the first official YouTube trailer key (for building a
+  /// youtube.com/watch?v={key} URL), or null if none is available.
+  Future<String?> getTrailerKey(int movieId) async {
+    final json = await _client.get(ApiConstants.movieVideos(movieId));
+    final videos = (json['results'] as List? ?? []);
+    final trailer = videos.firstWhere(
+      (v) => v['site'] == 'YouTube' && v['type'] == 'Trailer',
+      orElse: () => videos.isNotEmpty ? videos.first : null,
+    );
+    return trailer != null ? trailer['key'] as String? : null;
+  }
+}
+
+
+===== lib\data\datasource\tmdb_api_client.dart =====
+// lib/data/datasource/tmdb_api_client.dart
+//
+// PURPOSE
+// -------
+// The ONE place that actually calls http.get() against TMDB. Every
+// data-layer service (MovieService, SearchService, ...) goes through
+// this client instead of using the http package directly. That gives us,
+// in one spot:
+//   - connectivity check before every request (fail fast, no hanging UI)
+//   - a request timeout
+//   - consistent status-code -> AppException mapping
+//   - automatic api_key + language query params on every call
+//
+// Nothing above the data layer should import `package:http` directly.
+
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+import 'package:cinetrack/core/constants/api_constants.dart';
+import 'package:cinetrack/core/services/network_info.dart';
+import 'package:cinetrack/core/utils/app_exceptions.dart';
+
+class TmdbApiClient {
+  final http.Client _httpClient;
+  final NetworkInfo _networkInfo;
+
+  TmdbApiClient({
+    http.Client? httpClient,
+    NetworkInfo? networkInfo,
+  })  : _httpClient = httpClient ?? http.Client(),
+        _networkInfo = networkInfo ?? NetworkInfoImpl();
+
+  static const Duration _timeout = Duration(seconds: 15);
+
+  /// Performs a GET request against [endpoint] (e.g. "/movie/popular"),
+  /// merging in [queryParams] plus the api_key and language, and returns
+  /// the decoded JSON body as a Map.
+  Future<Map<String, dynamic>> get(
+    String endpoint, {
+    Map<String, String>? queryParams,
+  }) async {
+    final connected = await _networkInfo.isConnected;
+    if (!connected) {
+      throw const NoInternetException();
+    }
+
+    final params = <String, String>{
+      'api_key': ApiConstants.apiKey,
+      'language': 'en-US',
+      ...?queryParams,
+    };
+
+    final uri = Uri.parse('${ApiConstants.baseUrl}$endpoint')
+        .replace(queryParameters: params);
+
+    try {
+      final response = await _httpClient.get(uri).timeout(_timeout);
+      return _handleResponse(response);
+    } on http.ClientException {
+      throw const ApiException('Could not reach the server. Please try again.');
+    } on FormatException {
+      throw const ParsingException();
+    }
+  }
+
+  Map<String, dynamic> _handleResponse(http.Response response) {
+    switch (response.statusCode) {
+      case 200:
+      case 201:
+        try {
+          return jsonDecode(response.body) as Map<String, dynamic>;
+        } on FormatException {
+          throw const ParsingException();
+        }
+      case 401:
+        throw const ApiException(
+          'Invalid TMDB API key. Check your .env file.',
+          statusCode: 401,
+        );
+      case 404:
+        throw const ApiException('The requested resource was not found.',
+            statusCode: 404);
+      case 429:
+        throw const ApiException(
+          'Too many requests. Please wait a moment and try again.',
+          statusCode: 429,
+        );
+      default:
+        throw ApiException(
+          'Something went wrong (status ${response.statusCode}). Please try again.',
+          statusCode: response.statusCode,
+        );
+    }
+  }
+
+  void dispose() => _httpClient.close();
+}
+
+
+===== lib\presentation\providers\movie_provider.dart =====
+// lib/presentation/providers/movie_provider.dart
+//
+// PURPOSE
+// -------
+// Owns the four home-screen movie lists (trending/popular/upcoming/top
+// rated). Each section tracks its own LoadStatus independently, so if
+// (say) upcoming fails to load but the other three succeed, only the
+// upcoming rail shows an error+retry — the rest of the screen still works.
+
+import 'package:flutter/material.dart';
+
+import 'package:cinetrack/core/utils/app_exceptions.dart';
+import 'package:cinetrack/core/utils/load_status.dart';
+import 'package:cinetrack/domain/entities/movie_entity.dart';
+import 'package:cinetrack/domain/repositories/movie_repository.dart';
+import 'package:cinetrack/data/repositories/movie_repository_impl.dart';
+
+class _Section {
+  LoadStatus status = LoadStatus.initial;
+  List<MovieEntity> movies = [];
+  String? errorMessage;
+}
+
+class MovieProvider extends ChangeNotifier {
+  final MovieRepository _repository;
+
+  MovieProvider({MovieRepository? repository})
+      : _repository = repository ?? MovieRepositoryImpl();
+
+  final _Section _trending = _Section();
+  final _Section _popular = _Section();
+  final _Section _upcoming = _Section();
+  final _Section _topRated = _Section();
+
+  List<MovieEntity> get trendingMovies => _trending.movies;
+  List<MovieEntity> get popularMovies => _popular.movies;
+  List<MovieEntity> get upcomingMovies => _upcoming.movies;
+  List<MovieEntity> get topRatedMovies => _topRated.movies;
+
+  LoadStatus get trendingStatus => _trending.status;
+  LoadStatus get popularStatus => _popular.status;
+  LoadStatus get upcomingStatus => _upcoming.status;
+  LoadStatus get topRatedStatus => _topRated.status;
+
+  String? get trendingError => _trending.errorMessage;
+  String? get popularError => _popular.errorMessage;
+  String? get upcomingError => _upcoming.errorMessage;
+  String? get topRatedError => _topRated.errorMessage;
+
+  /// Kicks off all four fetches in parallel. Safe to call multiple times
+  /// (e.g. pull-to-refresh) — each call just re-runs the loads.
+  Future<void> loadHomeData() async {
+    await Future.wait([
+      _load(_trending, () => _repository.getTrendingMovies()),
+      _load(_popular, () => _repository.getPopularMovies()),
+      _load(_upcoming, () => _repository.getUpcomingMovies()),
+      _load(_topRated, () => _repository.getTopRatedMovies()),
+    ]);
+  }
+
+  Future<void> retryTrending() =>
+      _load(_trending, () => _repository.getTrendingMovies());
+  Future<void> retryPopular() =>
+      _load(_popular, () => _repository.getPopularMovies());
+  Future<void> retryUpcoming() =>
+      _load(_upcoming, () => _repository.getUpcomingMovies());
+  Future<void> retryTopRated() =>
+      _load(_topRated, () => _repository.getTopRatedMovies());
+
+  Future<void> _load(
+    _Section section,
+    Future<List<MovieEntity>> Function() fetch,
+  ) async {
+    section.status = LoadStatus.loading;
+    section.errorMessage = null;
+    notifyListeners();
+
+    try {
+      section.movies = await fetch();
+      section.status = LoadStatus.loaded;
+    } on AppException catch (e) {
+      section.status = LoadStatus.error;
+      section.errorMessage = e.message;
+    } catch (_) {
+      section.status = LoadStatus.error;
+      section.errorMessage = 'Something went wrong. Please try again.';
+    }
+    notifyListeners();
+  }
+}
+
+
+===== lib\presentation\providers\favorites_provider.dart =====
+// lib/presentation/providers/favorites_provider.dart
+//
+// PURPOSE
+// -------
+// Owns the current user's favorites. Structurally identical to
+// WatchlistProvider (same optimistic-update pattern) since favorites and
+// watchlist are the same kind of feature aimed at a different table.
+
+import 'package:flutter/material.dart';
+
+import 'package:cinetrack/core/utils/app_exceptions.dart';
+import 'package:cinetrack/core/utils/load_status.dart';
+import 'package:cinetrack/domain/entities/movie_entity.dart';
+import 'package:cinetrack/domain/repositories/favorites_repository.dart';
+import 'package:cinetrack/data/repositories/favorites_repository_impl.dart';
+
+class FavoritesProvider extends ChangeNotifier {
+  final FavoritesRepository _repository;
+
+  FavoritesProvider({FavoritesRepository? repository})
+      : _repository = repository ?? FavoritesRepositoryImpl();
+
+  List<MovieEntity> _movies = [];
+  List<MovieEntity> get movies => _movies;
+
+  final Set<int> _movieIds = {};
+
+  LoadStatus _status = LoadStatus.initial;
+  LoadStatus get status => _status;
+
+  String? _errorMessage;
+  String? get errorMessage => _errorMessage;
+
+  bool isFavorite(int movieId) => _movieIds.contains(movieId);
+
+  Future<void> loadFavorites() async {
+    _status = LoadStatus.loading;
+    notifyListeners();
+
+    try {
+      _movies = await _repository.getFavorites();
+      _movieIds
+        ..clear()
+        ..addAll(_movies.map((m) => m.id));
+      _status = LoadStatus.loaded;
+    } on AppException catch (e) {
+      _status = LoadStatus.error;
+      _errorMessage = e.message;
+    } catch (_) {
+      _status = LoadStatus.error;
+      _errorMessage = 'Something went wrong. Please try again.';
+    }
+    notifyListeners();
+  }
+
+  Future<void> toggle(MovieEntity movie) async {
+    final wasSaved = _movieIds.contains(movie.id);
+
+    if (wasSaved) {
+      _movieIds.remove(movie.id);
+      _movies.removeWhere((m) => m.id == movie.id);
+    } else {
+      _movieIds.add(movie.id);
+      _movies.insert(0, movie);
+    }
+    notifyListeners();
+
+    try {
+      if (wasSaved) {
+        await _repository.removeFromFavorites(movie.id);
+      } else {
+        await _repository.addToFavorites(movie);
+      }
+    } catch (_) {
+      if (wasSaved) {
+        _movieIds.add(movie.id);
+        _movies.insert(0, movie);
+      } else {
+        _movieIds.remove(movie.id);
+        _movies.removeWhere((m) => m.id == movie.id);
+      }
+      notifyListeners();
+    }
+  }
+}
+
+
+===== lib\presentation\providers\watchlist_provider.dart =====
+// lib/presentation/providers/watchlist_provider.dart
+//
+// PURPOSE
+// -------
+// Owns the current user's watchlist. Keeps a Set<int> of movie ids
+// alongside the full list, so MovieCard's "is this saved?" check
+// (isInWatchlist) is an O(1) lookup instead of scanning the list on
+// every rebuild. Updates are optimistic — the UI flips immediately,
+// then rolls back if the Supabase call fails.
+
+import 'package:flutter/material.dart';
+
+import 'package:cinetrack/core/utils/app_exceptions.dart';
+import 'package:cinetrack/core/utils/load_status.dart';
+import 'package:cinetrack/domain/entities/movie_entity.dart';
+import 'package:cinetrack/domain/repositories/watchlist_repository.dart';
+import 'package:cinetrack/data/repositories/watchlist_repository_impl.dart';
+
+class WatchlistProvider extends ChangeNotifier {
+  final WatchlistRepository _repository;
+
+  WatchlistProvider({WatchlistRepository? repository})
+      : _repository = repository ?? WatchlistRepositoryImpl();
+
+  List<MovieEntity> _movies = [];
+  List<MovieEntity> get movies => _movies;
+
+  final Set<int> _movieIds = {};
+
+  LoadStatus _status = LoadStatus.initial;
+  LoadStatus get status => _status;
+
+  String? _errorMessage;
+  String? get errorMessage => _errorMessage;
+
+  bool isInWatchlist(int movieId) => _movieIds.contains(movieId);
+
+  Future<void> loadWatchlist() async {
+    _status = LoadStatus.loading;
+    notifyListeners();
+
+    try {
+      _movies = await _repository.getWatchlist();
+      _movieIds
+        ..clear()
+        ..addAll(_movies.map((m) => m.id));
+      _status = LoadStatus.loaded;
+    } on AppException catch (e) {
+      _status = LoadStatus.error;
+      _errorMessage = e.message;
+    } catch (_) {
+      _status = LoadStatus.error;
+      _errorMessage = 'Something went wrong. Please try again.';
+    }
+    notifyListeners();
+  }
+
+  /// Adds/removes [movie] from the watchlist, updating local state
+  /// immediately and reverting if the backend call fails.
+  Future<void> toggle(MovieEntity movie) async {
+    final wasSaved = _movieIds.contains(movie.id);
+
+    if (wasSaved) {
+      _movieIds.remove(movie.id);
+      _movies.removeWhere((m) => m.id == movie.id);
+    } else {
+      _movieIds.add(movie.id);
+      _movies.insert(0, movie);
+    }
+    notifyListeners();
+
+    try {
+      if (wasSaved) {
+        await _repository.removeFromWatchlist(movie.id);
+      } else {
+        await _repository.addToWatchlist(movie);
+      }
+    } catch (_) {
+      // Roll back the optimistic update on failure.
+      if (wasSaved) {
+        _movieIds.add(movie.id);
+        _movies.insert(0, movie);
+      } else {
+        _movieIds.remove(movie.id);
+        _movies.removeWhere((m) => m.id == movie.id);
+      }
+      notifyListeners();
+    }
+  }
+}
+
+
+===== lib\presentation\screens\details\movie_details_screen.dart =====
+// lib/presentation/screens/details/movie_details_screen.dart
+//
+// PURPOSE
+// -------
+// Placeholder for the "Movie Details" screen. Wired into AppRouter now so
+// navigation works end-to-end; real UI/logic lands in a later build step.
+
+import 'package:flutter/material.dart';
+import 'package:cinetrack/core/widgets/placeholder_screen.dart';
+
+class MovieDetailsScreen extends StatelessWidget {
+  const MovieDetailsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const PlaceholderScreen(title: 'Movie Details', icon: Icons.info_outline_rounded);
+  }
+}
+
+
+===== lib\core\routes\app_router.dart =====
+// lib/core/routes/app_router.dart
+//
+// PURPOSE
+// -------
+// Single onGenerateRoute function used by MaterialApp. Keeping all route
+// wiring in one file (instead of scattering Navigator.push calls with
+// inline widget builders) makes it trivial to see every screen the app
+// has, and to add route guards (e.g. auth checks) later in one place.
+
+import 'package:flutter/material.dart';
+
+import 'package:cinetrack/core/routes/app_routes.dart';
+
+import 'package:cinetrack/presentation/screens/main_navigation_shell.dart';
+import 'package:cinetrack/presentation/screens/splash/splash_screen.dart';
+import 'package:cinetrack/presentation/screens/onboarding/onboarding_screen.dart';
+import 'package:cinetrack/presentation/screens/auth/login_screen.dart';
+import 'package:cinetrack/presentation/screens/auth/register_screen.dart';
+import 'package:cinetrack/presentation/screens/search/search_screen.dart';
+import 'package:cinetrack/presentation/screens/details/movie_details_screen.dart';
+import 'package:cinetrack/presentation/screens/settings/settings_screen.dart';
+import 'package:cinetrack/presentation/screens/settings/about_screen.dart';
+import 'package:cinetrack/presentation/screens/settings/privacy_policy_screen.dart';
+
+class AppRouter {
+  AppRouter._();
+
+  static Route<dynamic> generateRoute(RouteSettings settings) {
+    switch (settings.name) {
+      case AppRoutes.splash:
+        return _fade(const SplashScreen());
+
+      case AppRoutes.onboarding:
+        return _slide(const OnboardingScreen());
+
+      case AppRoutes.login:
+        return _slide(const LoginScreen());
+
+      case AppRoutes.register:
+        return _slide(const RegisterScreen());
+
+      case AppRoutes.home:
+        return _fade(const MainNavigationShell());
+
+      case AppRoutes.search:
+        // Pushed as a standalone screen (e.g. from Home's search icon),
+        // separate from the Search tab inside MainNavigationShell.
+        return _slide(const SearchScreen());
+
+      case AppRoutes.movieDetails:
+        // Expects an `int` movieId passed as arguments.
+        // Example: Navigator.pushNamed(context, AppRoutes.movieDetails, arguments: movie.id);
+        return _slide(const MovieDetailsScreen());
+
+      case AppRoutes.settings:
+        return _slide(const SettingsScreen());
+
+      case AppRoutes.about:
+        return _slide(const AboutScreen());
+
+      case AppRoutes.privacyPolicy:
+        return _slide(const PrivacyPolicyScreen());
+
+      default:
+        return _fade(
+          Scaffold(
+            body: Center(
+              child: Text('No route defined for ${settings.name}'),
+            ),
+          ),
+        );
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Transition helpers
+  // ---------------------------------------------------------------------
+  static Route<dynamic> _fade(Widget page) {
+    return PageRouteBuilder(
+      pageBuilder: (_, animation, __) => page,
+      transitionsBuilder: (_, animation, __, child) {
+        return FadeTransition(opacity: animation, child: child);
+      },
+      transitionDuration: const Duration(milliseconds: 300),
+    );
+  }
+
+  static Route<dynamic> _slide(Widget page) {
+    return PageRouteBuilder(
+      pageBuilder: (_, animation, __) => page,
+      transitionsBuilder: (_, animation, __, child) {
+        const begin = Offset(1.0, 0.0);
+        const end = Offset.zero;
+        final tween = Tween(begin: begin, end: end)
+            .chain(CurveTween(curve: Curves.easeInOutCubic));
+        return SlideTransition(position: animation.drive(tween), child: child);
+      },
+      transitionDuration: const Duration(milliseconds: 300),
+    );
+  }
+}
+
+
+===== lib\core\routes\app_routes.dart =====
+// lib/core/routes/app_routes.dart
+//
+// PURPOSE
+// -------
+// Centralizes every route *name* as a constant string. Never hardcode a
+// route string like '/home' inline elsewhere — always reference
+// AppRoutes.home so a typo becomes a compile-time error, not a runtime bug.
+
+class AppRoutes {
+  AppRoutes._();
+
+  static const String splash = '/';
+  static const String onboarding = '/onboarding';
+  static const String login = '/login';
+  static const String register = '/register';
+
+  static const String home = '/home';
+  static const String search = '/search';
+  static const String movieDetails = '/movie-details';
+  static const String watchlist = '/watchlist';
+  static const String favorites = '/favorites';
+  static const String profile = '/profile';
+  static const String settings = '/settings';
+  static const String about = '/about';
+  static const String privacyPolicy = '/privacy-policy';
+}
+
+
+===== lib\presentation\widgets\movie_card.dart =====
+// lib/presentation/widgets/movie_card.dart
+//
+// PURPOSE
+// -------
+// THE reusable movie card. Used in home screen rails, search results grid,
+// watchlist grid, and favorites grid — one widget, one look, everywhere.
+// Tapping it navigates to MovieDetailsScreen with a matching Hero
+// animation on the poster. The favorite toggle is optional (search
+// results may not want it front-and-center; watchlist/favorites will).
+
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+
+import 'package:cinetrack/core/routes/app_routes.dart';
+import 'package:cinetrack/core/widgets/rating_badge.dart';
+import 'package:cinetrack/domain/entities/movie_entity.dart';
+import 'package:cinetrack/presentation/widgets/poster_widget.dart';
+
+class MovieCard extends StatelessWidget {
+  final MovieEntity movie;
+  final double width;
+  final double height;
+  final bool isFavorite;
+  final ValueChanged<MovieEntity>? onFavoriteToggle;
+
+  const MovieCard({
+    super.key,
+    required this.movie,
+    this.width = 130,
+    this.height = 190,
+    this.isFavorite = false,
+    this.onFavoriteToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final heroTag = 'movie-poster-${movie.id}';
+
+    return GestureDetector(
+      onTap: () {
+        Navigator.pushNamed(
+          context,
+          AppRoutes.movieDetails,
+          arguments: movie.id,
+        );
+      },
+      child: SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                PosterWidget(
+                  posterPath: movie.posterPath,
+                  width: width,
+                  height: height,
+                  heroTag: heroTag,
+                ),
+                Positioned(
+                  left: 6,
+                  bottom: 6,
+                  child: RatingBadge(rating: movie.voteAverage),
+                ),
+                if (onFavoriteToggle != null)
+                  Positioned(
+                    right: 4,
+                    top: 4,
+                    child: _FavoriteButton(
+                      isFavorite: isFavorite,
+                      onTap: () => onFavoriteToggle!(movie),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              movie.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              movie.releaseYear,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).hintColor,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    ).animate().fadeIn(duration: 250.ms).slideY(begin: 0.08, end: 0);
+  }
+}
+
+class _FavoriteButton extends StatelessWidget {
+  final bool isFavorite;
+  final VoidCallback onTap;
+
+  const _FavoriteButton({required this.isFavorite, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: const BoxDecoration(
+          color: Colors.black45,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          color: isFavorite ? Colors.redAccent : Colors.white,
+          size: 18,
+        ),
+      ),
+    );
+  }
+}
+
+
+===== lib\core\widgets\rating_badge.dart =====
+// lib/core/widgets/rating_badge.dart
+//
+// PURPOSE
+// -------
+// Small reusable "★ 7.8" pill. Takes a raw 0-10 TMDB vote average and
+// formats it to one decimal. Color and size are configurable so the same
+// widget works both on compact movie cards and the large details header.
+
+import 'package:flutter/material.dart';
+
+class RatingBadge extends StatelessWidget {
+  final double rating; // 0.0 - 10.0
+  final double iconSize;
+  final double fontSize;
+  final EdgeInsetsGeometry padding;
+
+  const RatingBadge({
+    super.key,
+    required this.rating,
+    this.iconSize = 14,
+    this.fontSize = 12,
+    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+  });
+
+  Color _colorFor(double rating) {
+    if (rating >= 7) return const Color(0xFF2ECC71); // green
+    if (rating >= 5) return const Color(0xFFFFC107); // amber
+    return const Color(0xFFE74C3C); // red
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _colorFor(rating);
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.star_rounded, size: iconSize, color: color),
+          const SizedBox(width: 3),
+          Text(
+            rating.toStringAsFixed(1),
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+===== lib\core\widgets\genre_chip.dart =====
+// lib/core/widgets/genre_chip.dart
+//
+// PURPOSE
+// -------
+// Reusable rounded chip for a single genre label (e.g. "Action").
+// Purely presentational — pass a String, get a themed chip back.
+// Optional onTap makes it usable as a filter control on Watchlist/Search
+// screens later, not just a static label on the details page.
+
+import 'package:flutter/material.dart';
+
+class GenreChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const GenreChip({
+    super.key,
+    required this.label,
+    this.selected = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(30),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? scheme.primary : scheme.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(
+            color: selected ? scheme.primary : scheme.primary.withValues(alpha: 0.2),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? scheme.onPrimary : scheme.primary,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+===== lib\core\theme\app_theme.dart =====
+// lib/core/theme/app_theme.dart
+//
+// PURPOSE
+// -------
+// Central Material 3 theme definitions for CineTrack — one light theme,
+// one dark theme. Both are built from the same seed colors so buttons,
+// cards, inputs, etc. stay visually consistent across the app.
+//
+// Palette (per spec):
+//   Primary    -> Deep Purple
+//   Secondary  -> Amber
+//   Background (light) -> White
+//   Background (dark)  -> #121212
+//   Cards -> 20px rounded corners
+//   Buttons -> rounded, with shadow
+
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+class AppTheme {
+  AppTheme._();
+
+  // ---------------------------------------------------------------------
+  // Brand colors
+  // ---------------------------------------------------------------------
+  static const Color primaryColor = Color(0xFF673AB7); // Deep Purple
+  static const Color secondaryColor = Color(0xFFFFC107); // Amber
+  static const Color lightBackground = Color(0xFFFFFFFF);
+  static const Color darkBackground = Color(0xFF121212);
+  static const Color darkSurface = Color(0xFF1E1E1E);
+
+  static const double cardRadius = 20.0;
+  static const double buttonRadius = 16.0;
+
+  // ---------------------------------------------------------------------
+  // Shared shape/text pieces
+  // ---------------------------------------------------------------------
+  static RoundedRectangleBorder get _cardShape => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(cardRadius),
+      );
+
+  static RoundedRectangleBorder get _buttonShape => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(buttonRadius),
+      );
+
+  static TextTheme _textTheme(Brightness brightness) {
+    final base = brightness == Brightness.dark
+        ? Typography.material2021().white
+        : Typography.material2021().black;
+    return GoogleFonts.poppinsTextTheme(base);
+  }
+
+  // ---------------------------------------------------------------------
+  // Light theme
+  // ---------------------------------------------------------------------
+  static ThemeData get light {
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: primaryColor,
+      secondary: secondaryColor,
+      brightness: Brightness.light,
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: lightBackground,
+      textTheme: _textTheme(Brightness.light),
+      appBarTheme: AppBarTheme(
+        backgroundColor: lightBackground,
+        foregroundColor: Colors.black,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: GoogleFonts.poppins(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: Colors.black,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 3,
+        shadowColor: Colors.black.withValues(alpha: 0.15),
+        shape: _cardShape,
+        margin: EdgeInsets.zero,
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: primaryColor,
+          foregroundColor: Colors.white,
+          elevation: 4,
+          shadowColor: primaryColor.withValues(alpha: 0.4),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: _buttonShape,
+          textStyle: GoogleFonts.poppins(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: primaryColor,
+          side: const BorderSide(color: primaryColor, width: 1.5),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: _buttonShape,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFFF5F3FA),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(buttonRadius),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(buttonRadius),
+          borderSide: const BorderSide(color: primaryColor, width: 1.5),
+        ),
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: Colors.white,
+        selectedItemColor: primaryColor,
+        unselectedItemColor: Colors.grey.shade500,
+        type: BottomNavigationBarType.fixed,
+        elevation: 8,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: primaryColor.withValues(alpha: 0.08),
+        labelStyle: GoogleFonts.poppins(color: primaryColor, fontSize: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(30),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Dark theme
+  // ---------------------------------------------------------------------
+  static ThemeData get dark {
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: primaryColor,
+      secondary: secondaryColor,
+      brightness: Brightness.dark,
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: darkBackground,
+      textTheme: _textTheme(Brightness.dark),
+      appBarTheme: AppBarTheme(
+        backgroundColor: darkBackground,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: GoogleFonts.poppins(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: darkSurface,
+        elevation: 3,
+        shadowColor: Colors.black.withValues(alpha: 0.4),
+        shape: _cardShape,
+        margin: EdgeInsets.zero,
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: secondaryColor,
+          foregroundColor: Colors.black,
+          elevation: 4,
+          shadowColor: secondaryColor.withValues(alpha: 0.4),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: _buttonShape,
+          textStyle: GoogleFonts.poppins(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: secondaryColor,
+          side: const BorderSide(color: secondaryColor, width: 1.5),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: _buttonShape,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: darkSurface,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(buttonRadius),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(buttonRadius),
+          borderSide: const BorderSide(color: secondaryColor, width: 1.5),
+        ),
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: darkSurface,
+        selectedItemColor: secondaryColor,
+        unselectedItemColor: Colors.grey.shade500,
+        type: BottomNavigationBarType.fixed,
+        elevation: 8,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: secondaryColor.withValues(alpha: 0.12),
+        labelStyle: GoogleFonts.poppins(color: secondaryColor, fontSize: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(30),
+        ),
+      ),
+    );
+  }
+}
+
+

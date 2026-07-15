@@ -61,6 +61,10 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> _runAuthAction(Future<UserModel> Function() action) async {
+    // A second click can arrive before the disabled button is rebuilt. Avoid
+    // sending duplicate requests, which can trigger Supabase rate limits.
+    if (_isLoading) return false;
+
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();

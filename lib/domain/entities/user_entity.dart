@@ -2,16 +2,17 @@
 //
 // PURPOSE
 // -------
-// Pure business object for the app's (mock, local-only) user account.
-// No password field here — password handling stays entirely inside
-// AuthService/UserModel in the data layer, never surfaced to the UI.
+// Pure business object for the logged-in user. `id` is Supabase's auth
+// user UUID — used as the user_id foreign key on watchlist/favorites rows.
 
 class UserEntity {
+  final String id;
   final String name;
   final String email;
   final DateTime joinedDate;
 
   const UserEntity({
+    required this.id,
     required this.name,
     required this.email,
     required this.joinedDate,

@@ -22,6 +22,9 @@ class MovieCard extends StatelessWidget {
   final double height;
   final bool isFavorite;
   final ValueChanged<MovieEntity>? onFavoriteToggle;
+  final IconData? topActionIcon;
+  final String? topActionTooltip;
+  final ValueChanged<MovieEntity>? onTopAction;
 
   const MovieCard({
     super.key,
@@ -30,6 +33,9 @@ class MovieCard extends StatelessWidget {
     this.height = 190,
     this.isFavorite = false,
     this.onFavoriteToggle,
+    this.topActionIcon,
+    this.topActionTooltip,
+    this.onTopAction,
   });
 
   @override
@@ -62,7 +68,17 @@ class MovieCard extends StatelessWidget {
                   bottom: 6,
                   child: RatingBadge(rating: movie.voteAverage),
                 ),
-                if (onFavoriteToggle != null)
+                if (onTopAction != null && topActionIcon != null)
+                  Positioned(
+                    right: 4,
+                    top: 4,
+                    child: _TopActionButton(
+                      icon: topActionIcon!,
+                      tooltip: topActionTooltip,
+                      onTap: () => onTopAction!(movie),
+                    ),
+                  )
+                else if (onFavoriteToggle != null)
                   Positioned(
                     right: 4,
                     top: 4,
@@ -93,6 +109,34 @@ class MovieCard extends StatelessWidget {
         ),
       ),
     ).animate().fadeIn(duration: 250.ms).slideY(begin: 0.08, end: 0);
+  }
+}
+
+class _TopActionButton extends StatelessWidget {
+  final IconData icon;
+  final String? tooltip;
+  final VoidCallback onTap;
+
+  const _TopActionButton({
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final button = GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: const BoxDecoration(
+          color: Colors.black45,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, color: Colors.white, size: 18),
+      ),
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
 }
 

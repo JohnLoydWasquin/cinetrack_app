@@ -2,110 +2,110 @@
 //
 // PURPOSE
 // -------
-// Local ("mock") authentication. Registered users are stored as a JSON
-// list under StorageKeys.registeredUsers; the currently logged-in user
-// is tracked by storing just their email under StorageKeys.currentUserEmail.
-// No network calls, no Firebase — matches the project spec exactly.
+// Real authentication via Supabase Auth (email + password). Session
+// persistence, token refresh, and secure password storage are all
+// handled by Supabase itself — this class just adapts Supabase's API to
+// the shape AuthProvider expects, and maps Supabase's AuthException to
+// our own AppException so the UI only ever deals with one error type.
 
-import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
-import 'package:cinetrack/core/constants/storage_keys.dart';
 import 'package:cinetrack/core/utils/app_exceptions.dart';
 import 'package:cinetrack/data/models/user_model.dart';
 
 class AuthService {
-  Future<List<UserModel>> _loadUsers() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(StorageKeys.registeredUsers);
-    if (raw == null || raw.isEmpty) return [];
+  supabase.SupabaseClient get _client => supabase.Supabase.instance.client;
 
-    final list = jsonDecode(raw) as List;
-    return list
-        .map((u) => UserModel.fromJson(u as Map<String, dynamic>))
-        .toList();
-  }
-
-  Future<void> _saveUsers(List<UserModel> users) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = jsonEncode(users.map((u) => u.toJson()).toList());
-    await prefs.setString(StorageKeys.registeredUsers, raw);
-  }
-
-  /// Registers a new user. Throws [AppException] if the email is already
-  /// taken. On success, logs the user in immediately.
+  /// Registers a new user via Supabase Auth, storing their display name in
+  /// user_metadata. Requires "Confirm email" to be OFF in your Supabase
+  /// project (Authentication -> Providers -> Email) for the returned
+  /// session to be immediately usable — see README for setup.
   Future<UserModel> register({
     required String name,
     required String email,
     required String password,
   }) async {
-    final users = await _loadUsers();
-    final normalizedEmail = email.trim().toLowerCase();
+    try {
+      final response = await _client.auth.signUp(
+        email: email.trim().toLowerCase(),
+        password: password,
+        data: {'full_name': name.trim()},
+      );
 
-    final exists = users.any((u) => u.email == normalizedEmail);
-    if (exists) {
-      throw const AppException('An account with this email already exists.');
+      if (response.user == null) {
+        throw const AppException('Could not create account. Please try again.');
+      }
+      if (response.session == null) {
+        // "Confirm email" is likely still ON in the Supabase dashboard.
+        throw const AppException(
+          'Account created, but email confirmation is required before you '
+          'can log in. Check your inbox, or turn off "Confirm email" in '
+          'Supabase (Authentication > Providers > Email) for local testing.',
+        );
+      }
+
+      return UserModel.fromSupabaseUser(response.user!);
+    } on supabase.AuthException catch (e) {
+      throw AppException(_authErrorMessage(e));
     }
-
-    final newUser = UserModel.create(
-      name: name,
-      email: normalizedEmail,
-      rawPassword: password,
-    );
-
-    users.add(newUser);
-    await _saveUsers(users);
-    await _setCurrentUserEmail(normalizedEmail);
-
-    return newUser;
   }
 
-  /// Logs in an existing user. Throws [AppException] on bad credentials.
   Future<UserModel> login({
     required String email,
     required String password,
   }) async {
-    final users = await _loadUsers();
-    final normalizedEmail = email.trim().toLowerCase();
+    try {
+      final response = await _client.auth.signInWithPassword(
+        email: email.trim().toLowerCase(),
+        password: password,
+      );
 
-    final user = users.where((u) => u.email == normalizedEmail).firstOrNull;
-    if (user == null) {
-      throw const AppException('No account found with this email.');
-    }
-    if (!user.verifyPassword(password)) {
-      throw const AppException('Incorrect password. Please try again.');
-    }
+      if (response.user == null) {
+        throw const AppException('Invalid email or password.');
+      }
 
-    await _setCurrentUserEmail(normalizedEmail);
-    return user;
+      return UserModel.fromSupabaseUser(response.user!);
+    } on supabase.AuthException catch (e) {
+      throw AppException(_authErrorMessage(e));
+    }
   }
 
   Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(StorageKeys.currentUserEmail);
+    await _client.auth.signOut();
   }
 
-  /// Returns the currently logged-in user, or null if nobody is logged in.
+  /// Supabase persists the session locally and restores it automatically
+  /// on Supabase.initialize(), so this is effectively synchronous — kept
+  /// as a Future for interface compatibility with the rest of the app.
   Future<UserModel?> getCurrentUser() async {
-    final prefs = await SharedPreferences.getInstance();
-    final email = prefs.getString(StorageKeys.currentUserEmail);
-    if (email == null) return null;
-
-    final users = await _loadUsers();
-    return users.where((u) => u.email == email).firstOrNull;
+    final user = _client.auth.currentUser;
+    return user != null ? UserModel.fromSupabaseUser(user) : null;
   }
 
   Future<bool> isLoggedIn() async {
-    final user = await getCurrentUser();
-    return user != null;
+    return _client.auth.currentSession != null;
   }
 
-  Future<void> _setCurrentUserEmail(String email) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(StorageKeys.currentUserEmail, email);
-  }
-}
+  /// Converts provider errors into messages the UI can act on. In particular,
+  /// a disabled provider cannot be fixed from the Flutter client.
+  String _authErrorMessage(supabase.AuthException error) {
+    switch (error.code) {
+      case 'email_provider_disabled':
+      case 'signup_disabled':
+        return 'Email registration is not enabled for this app yet. '
+            'Enable Email and "Allow new users to sign up" in Supabase '
+            'Authentication settings, then try again.';
+    }
 
-extension _FirstOrNullExtension<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
+    if (error.message.toLowerCase().contains('email rate limit')) {
+      return 'The project email limit has been reached. Wait until the hourly '
+          'limit resets, or configure custom SMTP in Supabase.';
+    }
+
+    if (error.statusCode == '429') {
+      return 'Too many attempts. Please wait a few minutes before trying again.';
+    }
+
+    return error.message;
+  }
 }

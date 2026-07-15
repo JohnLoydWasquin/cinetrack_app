@@ -41,6 +41,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _submit() async {
+    if (context.read<AuthProvider>().isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
     final authProvider = context.read<AuthProvider>();
@@ -141,6 +142,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   TextFormField(
                     controller: _confirmPasswordController,
                     obscureText: _obscureConfirmPassword,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     decoration: InputDecoration(
                       labelText: 'Confirm Password',
                       prefixIcon: const Icon(Icons.lock_outline_rounded),
@@ -152,8 +154,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             _obscureConfirmPassword = !_obscureConfirmPassword),
                       ),
                     ),
-                    validator:
-                        Validators.confirmPassword(_passwordController.text),
+                    // Read the password when validation runs. Capturing its
+                    // value during build made the validator compare against
+                    // an old (often empty) value after the user typed or
+                    // pasted their password.
+                    validator: (value) =>
+                        Validators.confirmPassword(_passwordController.text)(value),
                     onFieldSubmitted: (_) => _submit(),
                   ),
                   const SizedBox(height: 28),

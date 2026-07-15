@@ -1,12 +1,3 @@
-// lib/core/routes/app_router.dart
-//
-// PURPOSE
-// -------
-// Single onGenerateRoute function used by MaterialApp. Keeping all route
-// wiring in one file (instead of scattering Navigator.push calls with
-// inline widget builders) makes it trivial to see every screen the app
-// has, and to add route guards (e.g. auth checks) later in one place.
-
 import 'package:flutter/material.dart';
 
 import 'package:cinetrack/core/routes/app_routes.dart';
@@ -50,7 +41,8 @@ class AppRouter {
       case AppRoutes.movieDetails:
         // Expects an `int` movieId passed as arguments.
         // Example: Navigator.pushNamed(context, AppRoutes.movieDetails, arguments: movie.id);
-        return _slide(const MovieDetailsScreen());
+        final movieId = settings.arguments as int;
+        return _slide(MovieDetailsScreen(movieId: movieId));
 
       case AppRoutes.settings:
         return _slide(const SettingsScreen());

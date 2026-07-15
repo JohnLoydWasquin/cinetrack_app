@@ -10,9 +10,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:cinetrack/core/routes/app_routes.dart';
 import 'package:cinetrack/presentation/providers/auth_provider.dart';
 import 'package:cinetrack/presentation/providers/movie_provider.dart';
+import 'package:cinetrack/presentation/providers/favorites_provider.dart';
 import 'package:cinetrack/presentation/widgets/featured_banner.dart';
 import 'package:cinetrack/presentation/widgets/movie_rail.dart';
 
@@ -30,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // Runs after the first frame so it's safe to read providers here.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<MovieProvider>().loadHomeData();
+      context.read<FavoritesProvider>().loadFavorites();
     });
   }
 
@@ -54,8 +55,15 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.search_rounded),
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.search),
+            icon: const Icon(Icons.download_rounded),
+            tooltip: 'Downloads',
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Downloads will be available in a future update.'),
+                ),
+              );
+            },
           ),
           IconButton(
             icon: const Icon(Icons.notifications_none_rounded),

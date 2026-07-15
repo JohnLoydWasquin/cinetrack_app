@@ -10,11 +10,10 @@
 import 'package:flutter/material.dart';
 
 import 'package:cinetrack/core/utils/app_exceptions.dart';
+import 'package:cinetrack/core/utils/load_status.dart';
 import 'package:cinetrack/domain/entities/movie_entity.dart';
 import 'package:cinetrack/domain/repositories/movie_repository.dart';
 import 'package:cinetrack/data/repositories/movie_repository_impl.dart';
-
-enum LoadStatus { initial, loading, loaded, error }
 
 class _Section {
   LoadStatus status = LoadStatus.initial;

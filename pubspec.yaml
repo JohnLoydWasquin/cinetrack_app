@@ -9,6 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  youtube_player_iframe: ^5.2.1
 
   # State management
   provider: ^6.1.2
@@ -20,8 +21,8 @@ dependencies:
   # Local storage
   shared_preferences: ^2.2.3
 
-  # Password hashing for local (mock) auth
-  crypto: ^3.0.3
+  # Backend: auth + cloud-synced watchlist/favorites
+  supabase_flutter: ^2.6.0
 
   # Environment variables
   flutter_dotenv: ^5.1.0

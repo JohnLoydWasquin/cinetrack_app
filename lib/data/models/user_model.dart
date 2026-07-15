@@ -2,65 +2,33 @@
 //
 // PURPOSE
 // -------
-// Data-layer counterpart to UserEntity. Adds the fields/logic needed to
-// persist a "registered user" locally: a salted-free SHA-256 password
-// hash (NEVER the raw password) and JSON (de)serialization for storing
-// a list of these under StorageKeys.registeredUsers.
-//
-// NOTE: this is intentionally simple "mock" auth for a local-only app
-// with no backend (per the project spec — no Firebase). SHA-256 without
-// a per-user salt is NOT production-grade security; it's here purely to
-// avoid storing plaintext passwords in SharedPreferences during dev.
+// Data-layer counterpart to UserEntity. Knows how to build itself from a
+// Supabase `User` object (supabase_flutter's auth user), pulling the
+// display name out of user_metadata (set at sign-up time) since Supabase
+// Auth itself only stores email/id/timestamps natively.
 
-import 'dart:convert';
-import 'package:crypto/crypto.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 import 'package:cinetrack/domain/entities/user_entity.dart';
 
 class UserModel extends UserEntity {
-  final String passwordHash;
-
   const UserModel({
+    required super.id,
     required super.name,
     required super.email,
     required super.joinedDate,
-    required this.passwordHash,
   });
 
-  static String hashPassword(String rawPassword) {
-    return sha256.convert(utf8.encode(rawPassword)).toString();
-  }
+  factory UserModel.fromSupabaseUser(supabase.User user) {
+    final metadataName = user.userMetadata?['full_name'] as String?;
+    final fallbackName = user.email?.split('@').first ?? 'User';
 
-  factory UserModel.create({
-    required String name,
-    required String email,
-    required String rawPassword,
-  }) {
     return UserModel(
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      joinedDate: DateTime.now(),
-      passwordHash: hashPassword(rawPassword),
+      id: user.id,
+      name: (metadataName != null && metadataName.trim().isNotEmpty)
+          ? metadataName
+          : fallbackName,
+      email: user.email ?? '',
+      joinedDate: DateTime.tryParse(user.createdAt) ?? DateTime.now(),
     );
   }
-
-  bool verifyPassword(String rawPassword) {
-    return passwordHash == hashPassword(rawPassword);
-  }
-
-  factory UserModel.fromJson(Map<String, dynamic> json) {
-    return UserModel(
-      name: json['name'] as String? ?? '',
-      email: json['email'] as String? ?? '',
-      joinedDate: DateTime.tryParse(json['joinedDate'] as String? ?? '') ??
-          DateTime.now(),
-      passwordHash: json['passwordHash'] as String? ?? '',
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'name': name,
-        'email': email,
-        'joinedDate': joinedDate.toIso8601String(),
-        'passwordHash': passwordHash,
-      };
 }

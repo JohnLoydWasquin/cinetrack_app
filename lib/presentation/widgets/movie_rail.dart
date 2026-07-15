@@ -1,19 +1,11 @@
-// lib/presentation/widgets/movie_rail.dart
-//
-// PURPOSE
-// -------
-// One reusable "section" widget: a title, and a horizontally-scrolling
-// row of movies — handling loading (shimmer), error (retry), and empty
-// states internally. Home screen uses this 4 times (Trending, Popular,
-// Upcoming, Top Rated) instead of duplicating the same ListView.builder
-// + shimmer + error logic four separate times.
-
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'package:cinetrack/core/widgets/shimmer_card.dart';
 import 'package:cinetrack/core/widgets/app_error_widget.dart';
 import 'package:cinetrack/domain/entities/movie_entity.dart';
-import 'package:cinetrack/presentation/providers/movie_provider.dart';
+import 'package:cinetrack/core/utils/load_status.dart';
+import 'package:cinetrack/presentation/providers/favorites_provider.dart';
 import 'package:cinetrack/presentation/widgets/movie_card.dart';
 
 class MovieRail extends StatelessWidget {
@@ -88,7 +80,18 @@ class MovieRail extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           itemCount: movies.length,
           separatorBuilder: (_, __) => const SizedBox(width: 12),
-          itemBuilder: (context, index) => MovieCard(movie: movies[index]),
+          itemBuilder: (context, index) {
+            final movie = movies[index];
+            return Consumer<FavoritesProvider>(
+              builder: (context, favoritesProvider, _) {
+                return MovieCard(
+                  movie: movie,
+                  isFavorite: favoritesProvider.isFavorite(movie.id),
+                  onFavoriteToggle: (m) => favoritesProvider.toggle(m),
+                );
+              },
+            );
+          },
         );
     }
   }
