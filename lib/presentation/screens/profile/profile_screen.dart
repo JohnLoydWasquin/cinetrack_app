@@ -114,6 +114,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 28),
           _Section(
+            title: 'Membership',
+            child: ProfileTile(
+              icon: Icons.workspace_premium_rounded,
+              title: 'CineTrack Premium',
+              subtitle: 'Compare plans and member benefits',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.plans),
+              iconColor: AppTheme.secondaryColor,
+            ),
+          ),
+          const SizedBox(height: 20),
+          _Section(
             title: 'Preferences',
             child: ProfileTile(
               icon: theme.isDarkMode

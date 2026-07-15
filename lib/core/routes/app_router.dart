@@ -12,6 +12,7 @@ import 'package:cinetrack/presentation/screens/details/movie_details_screen.dart
 import 'package:cinetrack/presentation/screens/settings/settings_screen.dart';
 import 'package:cinetrack/presentation/screens/settings/about_screen.dart';
 import 'package:cinetrack/presentation/screens/settings/privacy_policy_screen.dart';
+import 'package:cinetrack/presentation/screens/subscription/plans_screen.dart';
 
 class AppRouter {
   AppRouter._();
@@ -52,6 +53,9 @@ class AppRouter {
 
       case AppRoutes.privacyPolicy:
         return _slide(const PrivacyPolicyScreen());
+
+      case AppRoutes.plans:
+        return _slide(const PlansScreen());
 
       default:
         return _fade(
